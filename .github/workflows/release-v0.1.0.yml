@@ -1,0 +1,51 @@
+name: Release dsh-chatgpt v0.1.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v0.1.0.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.repository == 'JcDizzy/dsh-chatgpt' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: Verify and package
+        run: |
+          npm install -g npm@11.21.3 --ignore-scripts
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm test
+          npm pack
+          echo "5be0babe9aa1a68abc2b2e305f9a59c97161469f5e0c21ef763cd87ff810ad66  dsh-chatgpt-0.1.0.tgz" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish v0.1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          在 DSH 的「设置 → 模型」中登录 ChatGPT，使用原生模型选择器、工具调用和流式输出。已在 DSH Web 0.4.0-rc.1 使用模拟授权和模型服务验证。
+
+          下载安装包后执行
+
+          ```sh
+          dsh plugin --profile web add ./dsh-chatgpt-0.1.0.tgz
+          dsh web
+          ```
+
+          可选的 Codex 用量查询默认关闭。开启后会读取主机上的 ~/.codex/auth.json，通过非公开接口查询本机账号的额度，可能与当前 ChatGPT 应用限额不同。
+          NOTES
+          gh release create v0.1.0 dsh-chatgpt-0.1.0.tgz SHA256SUMS \
+            --target "$GITHUB_SHA" --title 'ChatGPT for DSH v0.1.0' --notes-file "$RUNNER_TEMP/notes.md"
