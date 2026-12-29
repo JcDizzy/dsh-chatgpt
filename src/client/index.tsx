@@ -1,12 +1,10 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { contribution } from '../remote.js'
 import { ChatGPTClient, type Remote } from './controller.js'
 import { Indicator, SettingsCard } from './card.js'
@@ -43,20 +41,12 @@ export async function apply(ctx: Context) {
         Settings,
       ),
     )
-    scope.inject(['modelDirectories', 'remote:session'], (child) => {
-      child.slots.inject('conversation.input.right', () =>
-        child.slots.register(
-          {
-            name: 'conversation.input.right',
-            id: 'dsh-chatgpt-quota',
-            inject: (sessionId) => ({
-              directory: child.modelDirectories.directoryFor(sessionId as SessionId).store,
-            }),
-          },
-          ({ directory }) => <Indicator directory={directory} client={client} />,
-        ),
-      )
-    })
+    scope.slots.inject('sidebar.footer.action', () =>
+      scope.slots.register(
+        { name: 'sidebar.footer.action', id: 'dsh-chatgpt-quota', order: -10 },
+        ({ wide }) => <Indicator wide={wide} client={client} />,
+      ),
+    )
   })
   return async () => {
     await binding.dispose()

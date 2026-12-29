@@ -1,6 +1,5 @@
 import { useEffect, useId, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Button, Checkbox, Input, Modal, Switch, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type { Quota, Status } from '../types.js'
 import type { ChatGPTClient } from './controller.js'
 
@@ -363,47 +362,43 @@ export function SettingsCard({ client }: { client: ChatGPTClient }) {
   )
 }
 
-interface Directory {
-  getSnapshot(): ModelDirectoryState
-  subscribe(listener: () => void): () => void
-}
-
-export function Indicator({ client, directory }: { client: ChatGPTClient; directory: Directory }) {
-  const { current } = useSyncExternalStore(directory.subscribe, directory.getSnapshot, directory.getSnapshot)
+export function Indicator({ client, wide }: { client: ChatGPTClient; wide: boolean }) {
   const { status, pending } = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot)
-  const model = current?.provider === 'chatgpt' ? current.model : undefined
-  useEffect(() => (model ? client.watchView() : undefined), [client, model])
-  if (!model || !status?.authenticated || status.signingIn) return null
-  const quota = status.quotaEnabled && !status.quotaError ? status.quota : undefined
-  return (
-    <>
-      <Welcome client={client} />
-      {!!quota?.windows.length && <QuotaButton client={client} quota={quota} pending={pending} />}
-    </>
-  )
-}
-
-function QuotaButton({ client, quota, pending }: { client: ChatGPTClient; quota: Quota; pending?: string }) {
+  useEffect(() => client.watchView(), [client])
+  if (!status?.authenticated || status.signingIn || !status.quotaEnabled) return null
+  const { quota, quotaError } = status
+  if (!quota?.windows.length && !quotaError) return null
   const zh = locale().startsWith('zh')
-  const remaining = Math.min(...quota.windows.map((w) => w.remaining))
+  const windows = quota?.windows ?? []
+  const remaining = quotaError ? null : Math.min(...windows.map((w) => w.remaining))
+  const color = remaining === null || remaining <= 15 ? 'var(--dsw-alias-state-warn-label)' : 'currentColor'
   const label = [
     zh ? '本机 Codex 账号剩余量' : 'Remaining on local Codex account',
-    ...quota.windows.map(
+    ...(quotaError ? [quotaError] : windows.map(
       (w) => w.label + ' ' + w.remaining + '%' + (w.resetsAt ? ' ↻ ' + time(w.resetsAt) : ''),
-    ),
+    )),
     zh ? '点击刷新' : 'Click to refresh',
   ].join(' · ')
   return (
-    <Tooltip label={label} side="top" portal>
+    <Tooltip label={label} side={wide ? 'top' : 'right'} portal>
       <Button
         size="sm"
         variant="ghost"
         aria-label={label}
+        aria-busy={pending === 'refreshQuota'}
         disabled={!!pending}
         onClick={() => void client.run('refreshQuota')}
-        style={{ ...hint, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', paddingInline: 6 }}
+        style={{ ...hint, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', paddingInline: 6, flexShrink: 0 }}
       >
-        Codex {pending === 'refreshQuota' ? '…' : remaining + '%'}
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth="1.75">
+          <circle cx="8" cy="8" r="6.5" opacity={remaining ? 0.22 : 0.65} />
+          {remaining === null ? (
+            <path d="M8 4.5v4M8 11.4v.1" strokeLinecap="round" />
+          ) : (
+            <circle cx="8" cy="8" r="6.5" pathLength="100" strokeDasharray={`${remaining} 100`} transform="rotate(-90 8 8)" />
+          )}
+        </svg>
+        {wide && remaining !== null && `${remaining}%`}
       </Button>
     </Tooltip>
   )

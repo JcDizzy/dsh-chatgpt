@@ -24,7 +24,7 @@ function setup(t: TestContext, remote: Partial<Remote>) {
   return { client, page }
 }
 
-test('settings and composer share a visible-only quota timer and recheck consent on resume', async (t) => {
+test('settings and sidebar share a visible-only quota timer and recheck consent on resume', async (t) => {
   let status: Status = { ...base, authenticated: true }
   let queries = 0
   const { client, page } = setup(t, {
@@ -41,7 +41,7 @@ test('settings and composer share a visible-only quota timer and recheck consent
   assert.equal(queries, 0)
 
   status = { ...status, quotaEnabled: true, quota: { updatedAt: Date.now(), windows: [] } }
-  const leaveModel = client.watchView()
+  const closeSidebar = client.watchView()
   await Promise.resolve()
   t.mock.timers.tick(299_999)
   assert.equal(queries, 0)
@@ -61,7 +61,7 @@ test('settings and composer share a visible-only quota timer and recheck consent
   t.mock.timers.tick(300_000)
   assert.equal(client.getSnapshot().status?.authenticated, false)
   assert.equal(queries, 1)
-  leaveModel()
+  closeSidebar()
 })
 
 test('model saves publish the host selection only after confirmation', async (t) => {

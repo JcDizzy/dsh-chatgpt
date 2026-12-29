@@ -15,7 +15,7 @@ interface Snapshot {
 }
 const interval = 5 * 60_000
 
-/** The Models page, plugin config and composer share one snapshot and one refresh timer. */
+/** The Models page, plugin config and sidebar share one snapshot and one refresh timer. */
 export class ChatGPTClient {
   private snapshot: Snapshot = {}
   private readonly listeners = new Set<() => void>()
