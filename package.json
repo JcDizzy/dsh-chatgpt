@@ -1,6 +1,6 @@
 {
   "name": "dsh-chatgpt",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "ChatGPT for DSH · Sign in with ChatGPT for the native DeepSeek Harness model picker",
   "license": "MIT",
   "type": "module",
