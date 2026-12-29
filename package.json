@@ -1,0 +1,93 @@
+{
+  "name": "dsh-chatgpt",
+  "version": "0.1.0",
+  "description": "ChatGPT for DSH · Sign in with ChatGPT for the native DeepSeek Harness model picker",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.4.0-rc.1 <0.5.0"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./remote": "./lib/remote.js"
+  },
+  "files": [
+    "lib",
+    "LICENSE",
+    "README.md",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings-models",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "jose": "^6.1.0",
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-app-boot": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-attachment": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-credentials": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-fs": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-llm": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.4.0-rc.1 <0.5.0",
+    "@deepseek-ai/dsh-typert-registry": ">=0.4.0-rc.1 <0.5.0",
+    "react": "^19.3.1",
+    "@earendil-works/pi-ai": "^1.11.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-api-gateway": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-api-remote-access": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-api-remotes": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-app-boot": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-attachment": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-connection": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-model-selection": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-settings": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-settings-models": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-credentials": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-fs": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-session": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-typert-registry": "0.4.0-rc.1",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4",
+    "typescript": "^5.9",
+    "@earendil-works/pi-ai": "1.12.0"
+  }
+}

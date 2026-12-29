@@ -1,0 +1,10 @@
+node_modules/
+lib/
+*.tgz
+*.log
+.env*
+.dsh/
+*.pem
+auth.json
+.credentials*
+.npmrc
