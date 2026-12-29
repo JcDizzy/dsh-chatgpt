@@ -267,8 +267,11 @@ export class Controller {
     return this.serial(async () => {
       if (!id || id !== this.login || !this.adapter || !this.route) return
       const ids = new Set(models.map((m) => m.id))
-      if (ids.size !== models.length || ids.size !== this.view.models.length ||
-          this.view.models.some((m) => !ids.has(m.id))) {
+      if (
+        ids.size !== models.length ||
+        ids.size !== this.view.models.length ||
+        this.view.models.some((m) => !ids.has(m.id))
+      ) {
         this.view.error = '模型目录已变化，请刷新后重试。'
         return
       }

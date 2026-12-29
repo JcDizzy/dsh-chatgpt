@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { Button, Modal, Switch, Tag, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, Input, Modal, Switch, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
-import type { Quota } from '../types.js'
+import type { Quota, Status } from '../types.js'
 import type { ChatGPTClient } from './controller.js'
 
 const border = '0.5px solid var(--dsw-alias-settings-card-stroke)'
@@ -10,11 +10,12 @@ const grow: CSSProperties = { flex: '1 1 155px', minWidth: 0, overflowWrap: 'any
 const hint: CSSProperties = { fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' }
 const card: CSSProperties = {
   display: 'grid',
-  gap: 16,
+  gap: 12,
+  gridTemplateColumns: 'minmax(0, 1fr)',
   border,
   background: 'var(--dsw-alias-settings-card-fill)',
   borderRadius: 'var(--dsw-radius-xl)',
-  padding: '12px 14px',
+  padding: '8px 12px',
   fontSize: 14,
   lineHeight: '22px',
   color: 'var(--dsw-alias-label-primary)',
@@ -102,7 +103,7 @@ function QuotaDetails({ quota }: { quota: Quota }) {
         </div>
       ))}
       <div style={{ ...row, ...hint }}>
-        {quota.plan && <Tag tone="neutral">{quota.plan}</Tag>}
+        {quota.plan && <span>{quota.plan}</span>}
         {quota.credits !== undefined && (
           <span>
             {zh ? '可用积分' : 'Credits'} {quota.credits}
@@ -116,6 +117,81 @@ function QuotaDetails({ quota }: { quota: Quota }) {
   )
 }
 
+function ModelEditor({ client, models, busy, refreshing, saving, onDirty }: {
+  client: ChatGPTClient
+  models: Status['models']
+  busy: boolean
+  refreshing: boolean
+  saving: boolean
+  onDirty: (dirty: boolean) => void
+}) {
+  const zh = locale().startsWith('zh')
+  const [draft, setDraft] = useState(new Map<string, { enabled: boolean; window: string }>())
+  const rows = models.map(({ id, enabled, contextWindow, defaultWindow }) => {
+    const saved = contextWindow?.toString() ?? ''
+    const edit = draft.get(id) ?? { enabled, window: saved }
+    const length = Number(edit.window)
+    const invalid = edit.window !== '' && (!/^\d+$/.test(edit.window) || !Number.isSafeInteger(length) || length < 1)
+    return { id, defaultWindow, edit, invalid, dirty: enabled !== edit.enabled || saved !== edit.window }
+  })
+  const invalid = rows.some((r) => r.invalid)
+  const dirty = rows.some((r) => r.dirty)
+  useEffect(() => onDirty(dirty), [dirty, onDirty])
+  const reset = () => setDraft(new Map())
+  const save = async () => {
+    const result = await client.run('saveModels', rows.map(({ id, edit }) => ({
+      id, enabled: edit.enabled, ...(edit.window && { contextWindow: Number(edit.window) }),
+    })))
+    if (result && !result.error) reset()
+  }
+  const context = zh ? '上下文长度' : 'Context window'
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6, borderTop: border, paddingTop: 8 }}>
+      <div style={{ ...row, gap: 4 }}>
+        <span style={{ flex: '1 1 auto' }}>
+          {zh ? '模型' : 'Models'} · {rows.filter((r) => r.edit.enabled).length}/{rows.length}
+        </span>
+        <Button size="sm" disabled={busy} onClick={() => void client.run('refreshModels')}>
+          {refreshing ? (zh ? '刷新中…' : 'Refreshing…') : (zh ? '刷新模型' : 'Refresh models')}
+        </Button>
+        {dirty && (
+          <>
+            <Button size="sm" disabled={saving} onClick={reset}>{zh ? '取消' : 'Cancel'}</Button>
+            <Button size="sm" variant="primary" disabled={busy || invalid} onClick={() => void save()}>
+              {saving ? (zh ? '保存中…' : 'Saving…') : (zh ? '保存' : 'Save')}
+            </Button>
+          </>
+        )}
+      </div>
+      {!!rows.length && (
+        <div style={hint}>
+          {zh ? '上下文长度（tokens）· 留空使用默认值' : 'Context window (tokens) · Leave blank for default'}
+        </div>
+      )}
+      {invalid && (
+        <span role="alert" style={{ ...hint, color: 'var(--dsw-alias-state-error-primary)' }}>
+          {zh ? '请输入正整数或留空。' : 'Enter a positive integer or leave blank.'}
+        </span>
+      )}
+      {rows.map(({ id, defaultWindow, edit, invalid }) => (
+        <div key={id} style={{ ...row, flexWrap: 'nowrap' }}>
+          <div style={grow}>
+            <Checkbox label={id} checked={edit.enabled} disabled={saving}
+              onChange={(enabled) => setDraft(new Map(draft).set(id, { ...edit, enabled }))} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', width: 112, maxWidth: '45%' }}>
+            <Input inputMode="numeric" aria-label={`${id} ${context}`} aria-invalid={invalid}
+              disabled={saving} placeholder={String(defaultWindow)} value={edit.window}
+              style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', ...hint,
+                color: invalid ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)' }}
+              onChange={(e) => setDraft(new Map(draft).set(id, { ...edit, window: e.target.value }))} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function SettingsCard({ client }: { client: ChatGPTClient }) {
   const { status, pending, failed } = useSyncExternalStore(
     client.subscribe,
@@ -123,6 +199,8 @@ export function SettingsCard({ client }: { client: ChatGPTClient }) {
     client.getSnapshot,
   )
   const [confirm, setConfirm] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [open, setOpen] = useState(false)
   const zh = locale().startsWith('zh')
   const quotaNote = useId()
   const independentNote = useId()
@@ -135,20 +213,26 @@ export function SettingsCard({ client }: { client: ChatGPTClient }) {
       : 'Could not update the connection. Please retry.'
     : status?.error
   useEffect(() => client.watchView(), [client])
-  useEffect(() => setConfirm(false), [signedIn, status?.email])
+  useEffect(() => setConfirm(false), [signedIn, status?.email, open])
+  const connected = signedIn && !signingIn
+  const count = status?.models.filter((m) => m.enabled).length ?? 0
   return (
     <section aria-label="ChatGPT" style={card}>
-      <div style={row}>
+      {connected && (
+        <Button aria-expanded={open} onClick={() => setOpen(!open)}
+          style={{ width: '100%', justifyContent: 'space-between', paddingInline: 2 }}>
+          <span>ChatGPT</span>
+          <span style={{ ...row, ...hint, flexWrap: 'nowrap' }}>
+            {dirty && !open ? (zh ? '未保存' : 'Unsaved') : (zh ? `已连接 · ${count} 个模型` : `Connected · ${count} models`)}
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : undefined }}>
+              <path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+        </Button>
+      )}
+      <div style={{ ...row, display: connected && !open ? 'none' : 'flex' }}>
         <div style={grow}>
-          <div style={{ ...row, gap: 6 }}>
-            <span style={{ fontWeight: 500 }}>ChatGPT</span>
-            {signedIn && <Tag tone="success">{zh ? '已连接' : 'Connected'}</Tag>}
-            {signedIn && (
-              <a style={hint} {...usageLink}>
-                {zh ? '在 ChatGPT 中查看用量' : 'View usage in ChatGPT'}
-              </a>
-            )}
-          </div>
+          {!connected && <span style={{ fontWeight: 500 }}>ChatGPT</span>}
           <div style={hint} role="status">
             {!status
               ? failed
@@ -167,6 +251,7 @@ export function SettingsCard({ client }: { client: ChatGPTClient }) {
                     : 'Use your ChatGPT plan without an API key.'}
           </div>
         </div>
+        {connected && <a style={hint} {...usageLink}>{zh ? '查看用量' : 'View usage'}</a>}
         {signingIn ? (
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void client.run('cancel')}>
             {zh ? '取消登录' : 'Cancel'}
@@ -216,90 +301,61 @@ export function SettingsCard({ client }: { client: ChatGPTClient }) {
           )}
         </div>
       )}
-      {signedIn && !signingIn && (
+      {connected && (
         <>
           <Welcome client={client} />
-          <div style={row}>
-            <div style={grow}>
-              {zh ? '可用模型' : 'Available models'} · {status.models.length}
-              <div style={hint}>
-                {zh ? '在对话输入框旁选择模型。' : 'Choose a model in the message composer.'}
-              </div>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void client.run('refreshModels')}
-            >
-              {pending === 'refreshModels'
-                ? zh
-                  ? '正在刷新…'
-                  : 'Refreshing…'
-                : zh
-                  ? '刷新模型'
-                  : 'Refresh models'}
-            </Button>
-          </div>
-          <div style={{ ...row, borderTop: border, paddingTop: 12 }}>
-            <div style={grow}>
-              {zh ? '显示本机 Codex 额度' : 'Show local Codex quota'}
-              <div id={quotaNote} style={hint}>
-                {zh
-                  ? '插件会读取 DSH 主机上的 ~/.codex/auth.json，使用其中的登录凭据向 chatgpt.com 查询额度。页面可见时每 5 分钟刷新。Codex 账号可能与上方账号不同，账号额度与应用限额也可能不同。'
-                  : 'Uses the login in ~/.codex/auth.json on the DSH host to query chatgpt.com every 5 minutes while visible. The account may differ from the one above. App limits can differ too.'}
-              </div>
-            </div>
-            <Switch
-              label={zh ? '显示本机 Codex 额度' : 'Show local Codex quota'}
-              describedBy={quotaNote}
-              checked={status.quotaEnabled}
-              disabled={busy}
-              onChange={(v) => void client.run('setQuota', v)}
-            />
-          </div>
-          {status.quotaEnabled && (
-            <div style={{ display: 'grid', gap: 8 }}>
-              {status.quota && <QuotaDetails quota={status.quota} />}
-              {status.quotaError && (
-                <div style={{ ...hint, color: 'var(--dsw-alias-state-warn-label)' }} role="status">
-                  {status.quotaError}
+          <div style={{ display: open ? 'grid' : 'none', gap: 12, paddingBottom: 6, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+            <ModelEditor key={status.email} client={client} models={status.models} busy={busy}
+              refreshing={pending === 'refreshModels'} saving={pending === 'saveModels'} onDirty={setDirty} />
+            <div style={{ ...row, borderTop: border, paddingTop: 12 }}>
+              <div style={grow}>
+                {zh ? '显示本机 Codex 额度' : 'Show local Codex quota'}
+                <div id={quotaNote} style={hint}>
+                  {zh
+                    ? '使用主机 ~/.codex/auth.json 凭据向 chatgpt.com 查询，账号可能不同。'
+                    : 'Queries chatgpt.com with the host’s ~/.codex/auth.json login. Accounts may differ.'}
                 </div>
-              )}
-              <div style={{ ...row, justifyContent: 'flex-end' }}>
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  variant="outline"
-                  onClick={() => void client.run('refreshQuota')}
-                >
-                  {pending === 'refreshQuota'
-                    ? zh
-                      ? '正在刷新…'
-                      : 'Refreshing…'
-                    : zh
-                      ? '刷新额度'
-                      : 'Refresh quota'}
+              </div>
+              {status.quotaEnabled && (
+                <Button size="sm" disabled={busy} onClick={() => void client.run('refreshQuota')}>
+                  {pending === 'refreshQuota' ? (zh ? '刷新中…' : 'Refreshing…') : (zh ? '刷新额度' : 'Refresh quota')}
                 </Button>
-              </div>
+              )}
+              <Switch
+                label={zh ? '显示本机 Codex 额度' : 'Show local Codex quota'}
+                describedBy={quotaNote}
+                checked={status.quotaEnabled}
+                disabled={busy}
+                onChange={(v) => void client.run('setQuota', v)}
+              />
             </div>
-          )}
-          <div style={row}>
-            <div style={grow}>
-              {zh ? '允许辅助任务和独立调用' : 'Allow auxiliary and standalone requests'}
-              <div id={independentNote} style={hint}>
-                {zh
-                  ? '允许自动生成标题、工具审核等辅助任务及无会话请求使用订阅额度。'
-                  : 'Allow titles, tool reviews and requests outside a conversation to use your plan.'}
+            {status.quotaEnabled && (
+              <div style={{ display: 'grid', gap: 8 }}>
+                {status.quota && <QuotaDetails quota={status.quota} />}
+                {status.quotaError && (
+                  <div style={{ ...hint, color: 'var(--dsw-alias-state-warn-label)' }} role="status">
+                    {status.quotaError}
+                  </div>
+                )}
               </div>
+            )}
+            <div style={row}>
+              <div style={grow}>
+                {zh ? '允许辅助任务和独立调用' : 'Allow auxiliary and standalone requests'}
+                <div id={independentNote} style={hint}>
+                  {zh
+                    ? '生成标题、工具审核等请求会消耗订阅额度。'
+                    : 'Allow titles, tool reviews and requests outside a conversation to use your plan.'}
+                </div>
+              </div>
+              <Switch
+                label={zh ? '允许辅助任务和独立调用' : 'Allow auxiliary and standalone requests'}
+                describedBy={independentNote}
+                checked={status.independent}
+                disabled={busy}
+                onChange={(v) => void client.run('setIndependent', v)}
+              />
             </div>
-            <Switch
-              label={zh ? '允许辅助任务和独立调用' : 'Allow auxiliary and standalone requests'}
-              describedBy={independentNote}
-              checked={status.independent}
-              disabled={busy}
-              onChange={(v) => void client.run('setIndependent', v)}
-            />
           </div>
         </>
       )}
@@ -318,16 +374,12 @@ export function Indicator({ client, directory }: { client: ChatGPTClient; direct
   const model = current?.provider === 'chatgpt' ? current.model : undefined
   useEffect(() => (model ? client.watchView() : undefined), [client, model])
   if (!model || !status?.authenticated || status.signingIn) return null
-  const zh = locale().startsWith('zh')
   const quota = status.quotaEnabled && !status.quotaError ? status.quota : undefined
   return (
-    <div style={{ ...row, gap: 4 }}>
+    <>
       <Welcome client={client} />
-      <a {...usageLink} style={{ ...hint, whiteSpace: 'nowrap' }} title={zh ? '管理用量' : 'Manage usage'}>
-        {zh ? '使用 ChatGPT 订阅' : 'Using ChatGPT plan'}
-      </a>
       {!!quota?.windows.length && <QuotaButton client={client} quota={quota} pending={pending} />}
-    </div>
+    </>
   )
 }
 

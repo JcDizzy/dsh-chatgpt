@@ -64,6 +64,24 @@ test('settings and composer share a visible-only quota timer and recheck consent
   leaveModel()
 })
 
+test('model saves publish the host selection only after confirmation', async (t) => {
+  const initial = { ...base, authenticated: true, models: [{ id: 'one', enabled: true, defaultWindow: 64000 }] }
+  const changes = [{ id: 'one', enabled: false, contextWindow: 32000 }]
+  const { client } = setup(t, {
+    status: async () => ok(initial),
+    saveModels: async (models) => {
+      assert.deepEqual(models, changes)
+      return ok({ ...initial, models: models.map((m) => ({ ...m, defaultWindow: 64000 })) })
+    },
+  })
+  await client.run('status')
+  const save = client.run('saveModels', changes)
+  assert.equal(client.getSnapshot().pending, 'saveModels')
+  assert.deepEqual(client.getSnapshot().status, initial)
+  await save
+  assert.deepEqual(client.getSnapshot().status?.models, [{ ...changes[0], defaultWindow: 64000 }])
+})
+
 test('a late login poll cannot undo cancellation', async (t) => {
   let resolve!: (result: ReturnType<typeof ok>) => void
   const { client } = setup(t, {

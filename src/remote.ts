@@ -62,22 +62,24 @@ const descriptors: InvocationDescriptor[] = methods.map((method) => ({
           },
         ]
       : method === 'saveModels'
-        ? [{
-            name: 'models',
-            wire: 'models',
-            source: 'json',
-            codec: { mode: 'strict', typeSymbol: 'ModelPreference[]', create: () => z.array(modelPreference) },
-          }]
-      : method.startsWith('set')
         ? [
             {
-              name: 'enabled',
-              wire: 'enabled',
+              name: 'models',
+              wire: 'models',
               source: 'json',
-              codec: { mode: 'strict', typeSymbol: 'boolean', create: () => z.boolean() },
+              codec: { mode: 'strict', typeSymbol: 'ModelPreference[]', create: () => z.array(modelPreference) },
             },
           ]
-        : [],
+        : method.startsWith('set')
+          ? [
+              {
+                name: 'enabled',
+                wire: 'enabled',
+                source: 'json',
+                codec: { mode: 'strict', typeSymbol: 'boolean', create: () => z.boolean() },
+              },
+            ]
+          : [],
   result:
     method === 'signIn'
       ? { mode: 'strict', typeSymbol: 'ChatGPTSignIn', create: () => signInSchema }

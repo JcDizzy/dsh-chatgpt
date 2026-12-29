@@ -1,15 +1,16 @@
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { Status } from '../types.js'
+import type { ModelPreference, Status } from '../types.js'
 
 type Action = 'status' | 'signIn' | 'cancel' | 'signOut' | 'refreshModels' | 'refreshQuota'
 type Toggle = 'setQuota' | 'setIndependent'
 type Result = Promise<RemoteResult<Status>>
 export type Remote = Record<Exclude<Action, 'signIn'>, () => Result> & {
+  saveModels(models: ModelPreference[]): Result
   signIn(port: number): Promise<RemoteResult<{ status: Status; authorizationUrl?: string }>>
 } & Record<Toggle, (enabled: boolean) => Result>
 interface Snapshot {
   status?: Status
-  pending?: Action | Toggle
+  pending?: Action | Toggle | 'saveModels'
   failed?: boolean
 }
 const interval = 5 * 60_000
@@ -125,24 +126,27 @@ export class ChatGPTClient {
     for (const listener of this.listeners) listener()
   }
 
-  async run(...[action, enabled]: [Action] | [Toggle, boolean]): Promise<void> {
+  async run(...[action, value]: [Action] | [Toggle, boolean] | ['saveModels', ModelPreference[]]) {
     const { pending, status } = this.snapshot
     if (this.disposed || (pending && (pending !== 'status' || action === 'status'))) return
     const generation = ++this.generation
-    if (action === 'refreshQuota' || (action === 'setQuota' && enabled)) this.lastCheck = Date.now()
+    if (action === 'refreshQuota' || (action === 'setQuota' && value)) this.lastCheck = Date.now()
     this.publish({ status, pending: action })
     try {
       const result =
         action === 'signIn'
           ? await this.beginLogin(generation)
-          : action === 'setQuota' || action === 'setIndependent'
-            ? await this.remote[action](enabled)
-            : await this.remote[action]()
+          : action === 'saveModels'
+            ? await this.remote.saveModels(value)
+            : action === 'setQuota' || action === 'setIndependent'
+              ? await this.remote[action](value)
+              : await this.remote[action]()
       // A late sign-in poll must never replace a newer cancel or sign-out.
       if (this.disposed || generation !== this.generation) return
       if (result.ok) {
         if (!result.value.quotaEnabled || !result.value.authenticated) this.lastCheck = 0
         this.publish({ status: result.value })
+        return result.value
       } else this.publish({ status, failed: true })
     } catch {
       if (!this.disposed && generation === this.generation) this.publish({ status, failed: true })
