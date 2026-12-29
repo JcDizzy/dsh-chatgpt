@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto'
 import { credentialKey, type CredentialProvider, type CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import { z } from 'zod'
+import { modelPreference, type ModelPreference } from './types.js'
 import { AuthError, ISSUER, PLAN_SCOPE, type Credential, type SiwcAuth } from './auth/index.js'
 
 const registration = z.object({
@@ -29,6 +30,7 @@ const schema = z.object({
       credential,
       independent: z.boolean(),
       quotaEnabled: z.boolean(),
+      models: z.array(modelPreference).optional(),
     })
     .optional(),
 })
@@ -94,6 +96,13 @@ export class AccountStore {
     await this.change((state) => {
       if (state.login?.id !== id) throw new Error('连接已变更。')
       state.login[key] = enabled
+    })
+  }
+
+  async saveModels(id: string, models: ModelPreference[]) {
+    await this.change((state) => {
+      if (state.login?.id !== id) throw new Error('连接已变更。')
+      state.login.models = models
     })
   }
 

@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-typert-registry'
 import { principalOf, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { Controller } from './controller.js'
 import { host } from './remote.js'
+import type { ModelPreference } from './types.js'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -56,6 +57,9 @@ export default class ChatGPT extends TypertRemoteService {
   }
   refreshModels() {
     return this.owner.refreshModels()
+  }
+  saveModels(models: ModelPreference[]) {
+    return this.owner.saveModels(models)
   }
   setIndependent(enabled: boolean) {
     return this.owner.setIndependent(enabled)

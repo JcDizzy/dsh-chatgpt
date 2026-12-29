@@ -6,6 +6,7 @@ import { PiAiAdapter, type ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-
 import type { Model, Provider, StreamOptions, ThinkingLevelMap } from '@earendil-works/pi-ai'
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
 import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema'
+import type { ModelPreference } from './types.js'
 
 const baseUrl = 'https://api.openai.com/v1'
 const route = 'chatgpt'
@@ -92,13 +93,12 @@ function planPayload(value: unknown) {
 }
 
 function provider(
-  catalog: unknown,
+  models: Model<'openai-responses'>[],
   lifetime: AbortSignal,
   readToken: ReadToken,
   independent: () => boolean,
   limit: { paused: boolean; notify: () => void },
 ): Provider {
-  const models = catalogModels(catalog)
   const api = openAIResponsesApi()
   const options = <T extends StreamOptions>(base?: T) => ({
     ...base,
@@ -177,7 +177,8 @@ export function createAdapter(
   independent: () => boolean,
   signal: AbortSignal,
   onLimit: () => void = () => {},
-): PiAiAdapter {
+) {
+  const defaults = catalogModels(catalog)
   const limit = { paused: false, notify: onLimit }
   const readToken: ReadToken = async (rejected) => {
     signal.throwIfAborted()
@@ -192,7 +193,7 @@ export function createAdapter(
     displayName: 'ChatGPT',
     baseURL: baseUrl,
     api: 'openai-responses',
-    piProvider: provider(catalog, signal, readToken, independent, limit),
+    piProvider: provider(defaults, signal, readToken, independent, limit),
     modelErrors: new Map(),
     configuredMaxTokens: new Map(),
     streamIdleTimeoutMs: 300_000,
@@ -207,8 +208,8 @@ export function createAdapter(
       route,
     ),
   }
-  const profiles = new Map([[route, profile]])
-  return new PiAiAdapter({
+  let profiles = new Map([[route, profile]])
+  const adapter = new PiAiAdapter({
     profiles: () => profiles,
     async resolveApiKey(id, selected) {
       if (id !== route || selected !== profile) throw new LlmError('ChatGPT 连接已变更。', 'AUTH')
@@ -255,5 +256,23 @@ export function createAdapter(
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) =>
       resolveImageAttachmentAccess(attachments, (path) => ctx.get('fs')?.processPathFromHostPath(path), ref),
+  })
+  return Object.assign(adapter, {
+    configureModels(preferences: ModelPreference[]) {
+      const byId = new Map(preferences.map((p) => [p.id, p]))
+      const models: typeof defaults = []
+      const rows = defaults.map((model) => {
+        const preference = byId.get(model.id) ?? { id: model.id, enabled: true }
+        const contextWindow = preference.contextWindow ?? model.contextWindow
+        if (preference.enabled) {
+          models.push({ ...model, contextWindow, maxTokens: Math.min(contextWindow, model.maxTokens) })
+        }
+        return { ...preference, defaultWindow: model.contextWindow }
+      })
+      // PiAiAdapter caches the directory by map identity. Keep the same quota pause state.
+      profile.piProvider = provider(models, signal, readToken, independent, limit)
+      profiles = new Map([[route, profile]])
+      return rows
+    },
   })
 }

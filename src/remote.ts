@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { InvocationDescriptor, TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { TypertContribution } from '@deepseek-ai/dsh-typert-registry'
-import type { Status } from './types.js'
+import { modelPreference, type Status } from './types.js'
 
 // Only a strict, non-sensitive projection crosses the Host/Client boundary.
 export const statusSchema: z.ZodType<Status> = z.strictObject({
@@ -9,7 +9,7 @@ export const statusSchema: z.ZodType<Status> = z.strictObject({
   authenticated: z.boolean(),
   signingIn: z.boolean(),
   email: z.string().optional(),
-  models: z.array(z.string()),
+  models: z.array(modelPreference.extend({ defaultWindow: z.int().positive() })),
   independent: z.boolean(),
   quotaEnabled: z.boolean(),
   error: z.string().optional(),
@@ -40,6 +40,7 @@ const methods = [
   'cancel',
   'signOut',
   'refreshModels',
+  'saveModels',
   'refreshQuota',
   'setQuota',
   'setIndependent',
@@ -60,6 +61,13 @@ const descriptors: InvocationDescriptor[] = methods.map((method) => ({
             codec: { mode: 'strict', typeSymbol: 'number', create: () => z.number().int().min(0).max(65535) },
           },
         ]
+      : method === 'saveModels'
+        ? [{
+            name: 'models',
+            wire: 'models',
+            source: 'json',
+            codec: { mode: 'strict', typeSymbol: 'ModelPreference[]', create: () => z.array(modelPreference) },
+          }]
       : method.startsWith('set')
         ? [
             {

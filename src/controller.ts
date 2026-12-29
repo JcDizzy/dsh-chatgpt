@@ -5,7 +5,7 @@ import { SiwcAuth, AuthError, RESOURCE, type SignInAttempt } from './auth/index.
 import { openBrowser } from './browser.js'
 import { createAdapter, limitMessage } from './provider.js'
 import { QuotaError, readQuota } from './quota.js'
-import type { Status } from './types.js'
+import type { ModelPreference, Status } from './types.js'
 
 const empty = (): Status => ({
   signingIn: false,
@@ -19,6 +19,8 @@ export class Controller {
   private view = empty()
   private attempt?: SignInAttempt
   private route?: AdapterRegistrationHandle
+  private adapter?: ReturnType<typeof createAdapter>
+  private preferences: ModelPreference[] = []
   private login?: string
   private lifetime = new AbortController()
   private quotaTask?: Promise<void>
@@ -67,6 +69,7 @@ export class Controller {
         return
       }
       this.login = login.id
+      this.preferences = login.models ?? []
       this.view = {
         ...empty(),
         authenticated: true,
@@ -167,6 +170,8 @@ export class Controller {
     this.lifetime.abort()
     this.route?.()
     this.route = undefined
+    this.adapter = undefined
+    this.preferences = []
     this.login = undefined
     this.view = empty()
     if (!this.disposed) this.lifetime = new AbortController()
@@ -241,12 +246,13 @@ export class Controller {
           if (!signal.aborted && this.login === id) this.view.error = limitMessage
         },
       )
-      const models = await adapter.listModels('chatgpt')
+      const models = adapter.configureModels(this.preferences)
       if (!models.length) throw new Error()
       signal.throwIfAborted()
       this.route?.()
       this.route = this.ctx.llm.registerAdapter(['chatgpt'], adapter)
-      this.view.models = models.map((m) => m.id)
+      this.adapter = adapter
+      this.view.models = models
       delete this.view.error
     } catch {
       if (!signal.aborted) this.view.error = '模型目录加载失败。请刷新模型，或退出后重新登录。'
@@ -254,6 +260,29 @@ export class Controller {
   }
   refreshModels() {
     return this.serial(() => this.loadModels())
+  }
+
+  saveModels(models: ModelPreference[]) {
+    const id = this.login
+    return this.serial(async () => {
+      if (!id || id !== this.login || !this.adapter || !this.route) return
+      const ids = new Set(models.map((m) => m.id))
+      if (ids.size !== models.length || ids.size !== this.view.models.length ||
+          this.view.models.some((m) => !ids.has(m.id))) {
+        this.view.error = '模型目录已变化，请刷新后重试。'
+        return
+      }
+      const preferences = [
+        ...this.preferences.filter((m) => !ids.has(m.id)),
+        ...models.filter((m) => !m.enabled || m.contextWindow !== undefined),
+      ]
+      await this.store.saveModels(id, preferences)
+      if (id !== this.login) return
+      this.preferences = preferences
+      this.view.models = this.adapter.configureModels(preferences)
+      this.route.replace(['chatgpt'])
+      if (this.view.error !== limitMessage) delete this.view.error
+    })
   }
 
   setIndependent(enabled: boolean) {

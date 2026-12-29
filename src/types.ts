@@ -1,3 +1,12 @@
+import { z } from 'zod'
+
+export const modelPreference = z.strictObject({
+  id: z.string().min(1),
+  enabled: z.boolean(),
+  contextWindow: z.int().positive().optional(),
+})
+export type ModelPreference = z.infer<typeof modelPreference>
+
 export interface QuotaWindow {
   label: string
   remaining: number
@@ -14,7 +23,7 @@ export interface Status {
   signingIn: boolean
   needsConsent?: boolean
   email?: string
-  models: string[]
+  models: (ModelPreference & { defaultWindow: number })[]
   independent: boolean
   quotaEnabled: boolean
   quota?: Quota

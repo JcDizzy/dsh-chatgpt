@@ -131,7 +131,7 @@ test('DSH remote is strict, restores the native provider and releases it on unlo
     ctx.typertGateway.invoke({ namespace: 'chatgpt', method, args, peer })
   const plug = ctx.plugin(ChatGPT)
   await plug
-  assert.equal(ctx.typert.local.list().filter((x) => x.namespace === 'chatgpt').length, 8)
+  assert.equal(ctx.typert.local.list().filter((x) => x.namespace === 'chatgpt').length, 9)
   assert.equal(statusSchema.parse(await invoke('status')).authenticated, false)
   await assert.rejects(invoke('status', { accessToken: 'injected' }))
   await assert.rejects(invoke('setQuota', { enabled: 'true' }))
@@ -143,7 +143,7 @@ test('DSH remote is strict, restores the native provider and releases it on unlo
   const second = ctx.plugin(ChatGPT)
   await second
   const status = statusSchema.parse(await invoke('status'))
-  assert.deepEqual(status.models, ['fixture'])
+  assert.deepEqual(status.models, [{ id: 'fixture', defaultWindow: 128000, enabled: true }])
   assert.doesNotMatch(JSON.stringify(status), /fixture-|demo-client|example-subject/)
   assert.deepEqual(
     ctx.llm.listProviders().map((p) => p.id),
@@ -153,6 +153,47 @@ test('DSH remote is strict, restores the native provider and releases it on unlo
   assert.deepEqual(ctx.llm.listProviders(), [])
   assert.equal(ctx.typert.local.get('chatgpt/status'), undefined)
 })
+test('model choices reach DSH, survive refresh and restart, and reset to catalog defaults', async (t) => {
+  const ctx = await host()
+  t.after(() => ctx.fiber.dispose())
+  let ids = ['one', 'two']
+  t.mock.method(globalThis, 'fetch', () => Response.json({
+    models: ids.map((slug) => ({ slug, visibility: 'list', context_window: 64000 })),
+  }))
+  await new AccountStore(ctx.credentials, ctx.profileContext.dir, new SiwcAuth()).connect(grant())
+  const peer = new Peer(ctx, { principal: { kind: 'owner' } })
+  const save = (models: unknown[]) => ctx.typertGateway.invoke({
+    namespace: 'chatgpt', method: 'saveModels', args: { models }, peer,
+  })
+  const list = async () => (await ctx.llm.listModels('chatgpt')).map((m) => m.id)
+  const window = async () => (await ctx.llm.resolveModelInfo('chatgpt', 'one')).context?.contextWindow
+  const plug = ctx.plugin(ChatGPT)
+  await plug
+  await ctx.chatgpt.status()
+  assert.equal(await window(), 64000)
+  const one = { id: 'one', enabled: true, contextWindow: 200000 }
+  const two = { id: 'two', enabled: false }
+  await assert.rejects(save([{ ...one, contextWindow: 0 }, two]))
+  assert.ok(statusSchema.parse(await save([one, one])).error)
+  assert.deepEqual(await list(), ids)
+  await save([one, two])
+  assert.equal(await window(), 200000)
+  assert.deepEqual(await list(), ['one'])
+  ids = ['two', 'one', 'new']
+  await ctx.chatgpt.refreshModels()
+  assert.deepEqual(await list(), ['one', 'new'])
+  await plug.dispose()
+  await ctx.plugin(ChatGPT)
+  await ctx.chatgpt.status()
+  assert.deepEqual(await list(), ['one', 'new'])
+  assert.equal(await window(), 200000)
+  await save(ids.map((id) => ({ id, enabled: false })))
+  assert.deepEqual(await list(), [])
+  await save(ids.map((id) => ({ id, enabled: true })))
+  assert.equal(await window(), 64000)
+  assert.deepEqual(await list(), ids)
+})
+
 test('a single refresh across competing reads, old sessions cannot take over a new grant', async (t) => {
   const ctx = await host()
   t.after(() => ctx.fiber.dispose())
@@ -219,7 +260,7 @@ test('cancellation, plan consent, local-only quota opt-in, redacted errors and l
   finish(grant())
   await tick()
   const status = await controller.refreshQuota()
-  assert.deepEqual(status.models, ['fixture'])
+  assert.deepEqual(status.models.map((m) => m.id), ['fixture'])
   assert.equal(status.independent, false)
   assert.equal(quota.mock.callCount(), 0)
   const result = await controller.setQuota(true)
