@@ -110,3 +110,37 @@ test('welcome is claimed once across views and reloads without storing an accoun
   assert.equal(reloaded.claimWelcome(), false)
   reloaded.dispose()
 })
+
+test('web login opens locally on click, passes only the browser port and never retains the authorization URL', async (t) => {
+  let navigated = ''
+  const tab = {
+    opener: {},
+    location: {
+      replace(url: string) {
+        navigated = url
+      },
+    },
+    close() {},
+  }
+  const open = t.mock.fn(() => tab)
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { open, location: new URL('http://localhost:38201/') },
+  })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  const auth = new URL('https://auth.openai.com/api/accounts/authorize')
+  auth.searchParams.set('redirect_uri', 'http://127.0.0.1:38201/auth/callback')
+  const { client } = setup(t, {
+    signIn: async (port) => {
+      assert.equal(open.mock.callCount(), 1)
+      assert.equal(port, 38201)
+      return { ok: true, value: { status: { ...base, signingIn: true }, authorizationUrl: auth.href } }
+    },
+  })
+  await client.run('signIn')
+  assert.equal(tab.opener, null)
+  assert.equal(navigated, auth.href)
+  assert.doesNotMatch(JSON.stringify(client.getSnapshot()), /authorize/)
+})

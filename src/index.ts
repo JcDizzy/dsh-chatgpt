@@ -1,3 +1,4 @@
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-app-boot'
 import type {} from '@deepseek-ai/dsh-typert-registry'
@@ -30,8 +31,22 @@ export default class ChatGPT extends TypertRemoteService {
     await this.ready
     return owner.status()
   }
-  signIn() {
-    return this.owner.signIn()
+  signIn(port: number) {
+    const owner = this.owner
+    if (!port) return owner.signIn()
+    if (!this.ctx.get('webServer')) return { status: { ...owner.status(), error: 'DSH Web 服务不可用。' } }
+    return owner.signIn({
+      port,
+      attach: (handler) => {
+        const authority = new URL('http://127.0.0.1:' + port).host
+        // As in DSH's own account and MCP OAuth, cross-site browser returns
+        // use the temporary webserver hook, scoped to this exact callback.
+        return this.ctx.on('webserver/request', async (req, res, next) => {
+          if (req.headers.host !== authority || !req.url?.startsWith('/auth/callback?')) return next()
+          handler(req, res)
+        })
+      },
+    })
   }
   signOut() {
     return this.owner.signOut()

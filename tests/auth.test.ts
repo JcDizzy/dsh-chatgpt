@@ -290,3 +290,48 @@ test('cancel and timeout reject completion and release the local listener', asyn
   await assert.rejects(timedOut.completion, { code: 'timeout' })
   await assert.rejects(fetch(callback(timedOut)))
 })
+
+test('forwarded OAuth callback uses the browser port, rejects replay and leaves the shared server alive', async (t) => {
+  const { createServer } = await import('node:http')
+  let handler: import('node:http').RequestListener | undefined
+  const server = createServer((req, res) => {
+    if (handler) handler(req, res)
+    else {
+      res.writeHead(410)
+      res.end()
+    }
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const f = await fixture()
+  const previous = await login(f)
+  const web = {
+    port: address.port,
+    attach(fn: import('node:http').RequestListener) {
+      handler = fn
+      return () => {
+        handler = undefined
+      }
+    },
+  }
+  const attempt = await f.auth.beginSignIn({ hostId, registration: previous, web })
+  const params = new URL(attempt.authorizationUrl).searchParams
+  assert.equal(params.has('id_token_hint'), false)
+  assert.equal(params.has('login_hint'), false)
+  assert.equal(params.get('redirect_uri'), 'http://127.0.0.1:' + address.port + '/auth/callback')
+  f.setNonce(params.get('nonce')!)
+  assert.equal((await fetch(callback(attempt, { state: 'wrong' }))).status, 400)
+  assert.equal((await fetch(callback(attempt))).status, 200)
+  assert.equal((await attempt.completion).subject, previous.subject)
+  assert.equal((await fetch(callback(attempt))).status, 410)
+  const second = await f.auth.beginSignIn({ hostId, web })
+  second.cancel()
+  await assert.rejects(second.completion, { code: 'cancelled' })
+  assert.equal((await fetch(callback(second))).status, 410)
+  await assert.rejects(f.auth.beginSignIn({ hostId, web: { ...web, port: 65536 } }))
+})

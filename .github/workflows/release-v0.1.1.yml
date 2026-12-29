@@ -1,8 +1,8 @@
-name: Release dsh-chatgpt v0.1.0
+name: Release dsh-chatgpt v0.1.1
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/release-v0.1.0.yml']
+    paths: ['.github/workflows/release-v0.1.1.yml']
   workflow_dispatch:
 
 permissions:
@@ -29,23 +29,27 @@ jobs:
           npm run typecheck
           npm test
           npm pack
-          echo "5be0babe9aa1a68abc2b2e305f9a59c97161469f5e0c21ef763cd87ff810ad66  dsh-chatgpt-0.1.0.tgz" > SHA256SUMS
+          echo "750f889eb98b7df3b82f7fc1bbf499b55a758f4fa77c046dd981d034396d41de  dsh-chatgpt-0.1.1.tgz" > SHA256SUMS
           sha256sum -c SHA256SUMS
-      - name: Publish v0.1.0
+      - name: Publish v0.1.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
-          在 DSH 的「设置 → 模型」中登录 ChatGPT，使用原生模型选择器、工具调用和流式输出。已在 DSH Web 0.4.0-rc.1 使用模拟授权和模型服务验证。
+          **支持在 SSH 端口转发下登录 ChatGPT。** 在本机浏览器通过 HTTP 打开 127.0.0.1 上的 DSH Web，点击「设置 → 模型 → 使用 ChatGPT 登录」。授权在本机浏览器新标签页中完成，复用同一条 SSH 隧道，允许本地与远程端口不同，开发机无需图形桌面。
+
+          请允许浏览器弹窗，并让 SSH 隧道监听本机的 IPv4 回环地址。详见 [SSH 配置示例](https://github.com/JcDizzy/dsh-chatgpt/blob/v0.1.1/README.md#ssh-端口转发)。
+
+          已用 DSH Web 0.4.0-rc.1、SSH 隧道和模拟 OpenAI 服务验证。尚未使用真实账号联调。
 
           下载安装包后执行
 
           ```sh
-          dsh plugin --profile web add ./dsh-chatgpt-0.1.0.tgz
+          dsh plugin --profile web add ./dsh-chatgpt-0.1.1.tgz
           dsh web
           ```
 
           可选的 Codex 用量查询默认关闭。开启后会读取主机上的 ~/.codex/auth.json，通过非公开接口查询本机账号的额度，可能与当前 ChatGPT 应用限额不同。
           NOTES
-          gh release create v0.1.0 dsh-chatgpt-0.1.0.tgz SHA256SUMS \
-            --target "$GITHUB_SHA" --title 'ChatGPT for DSH v0.1.0' --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create v0.1.1 dsh-chatgpt-0.1.1.tgz SHA256SUMS \
+            --target "$GITHUB_SHA" --title 'ChatGPT for DSH v0.1.1' --notes-file "$RUNNER_TEMP/notes.md"

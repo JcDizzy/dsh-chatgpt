@@ -51,7 +51,13 @@ export class AuthError extends Error {
   }
 }
 
+export interface WebCallback {
+  port: number
+  attach(handler: import('node:http').RequestListener): () => void
+}
+
 export interface SignInOptions {
+  web?: WebCallback
   hostId: string
   registration?: Registration
   /** Only when the user explicitly asks to grant missing plan access. */
@@ -62,7 +68,7 @@ export interface SignInOptions {
 
 export interface SignInAttempt {
   attemptId: string
-  /** Open with the Host's system browser; this URL may contain an ID-token hint. */
+  /** Only the host desktop flow can include an ID-token hint. */
   authorizationUrl: string
   completion: Promise<Credential>
   cancel(): void

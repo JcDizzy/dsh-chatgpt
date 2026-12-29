@@ -1,6 +1,6 @@
 {
   "name": "dsh-chatgpt",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ChatGPT for DSH · Sign in with ChatGPT for the native DeepSeek Harness model picker",
   "license": "MIT",
   "type": "module",
@@ -54,8 +54,8 @@
     "@deepseek-ai/dsh-llm-pi-ai": ">=0.4.0-rc.1 <0.5.0",
     "@deepseek-ai/dsh-typert-protocol": ">=0.4.0-rc.1 <0.5.0",
     "@deepseek-ai/dsh-typert-registry": ">=0.4.0-rc.1 <0.5.0",
-    "react": "^19.3.1",
-    "@earendil-works/pi-ai": "^1.11.0"
+    "@earendil-works/pi-ai": "^1.11.0",
+    "react": "^19.3.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.3.0",
@@ -75,11 +75,13 @@
     "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.1",
     "@deepseek-ai/dsh-credentials": "0.4.0-rc.1",
     "@deepseek-ai/dsh-fs": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-host-webserver": "0.4.0-rc.1",
     "@deepseek-ai/dsh-llm": "0.4.0-rc.1",
     "@deepseek-ai/dsh-llm-pi-ai": "0.4.0-rc.1",
     "@deepseek-ai/dsh-session": "0.4.0-rc.1",
     "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.1",
     "@deepseek-ai/dsh-typert-registry": "0.4.0-rc.1",
+    "@earendil-works/pi-ai": "1.12.0",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -87,7 +89,6 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4",
-    "typescript": "^5.9",
-    "@earendil-works/pi-ai": "1.12.0"
+    "typescript": "^5.9"
   }
 }

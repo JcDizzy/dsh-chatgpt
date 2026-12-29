@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { AuthError, ISSUER } from './types.js'
+import { AuthError, ISSUER, type WebCallback } from './types.js'
 
 function reply(response: ServerResponse, status: number, message: string): void {
   response.writeHead(status, {
@@ -32,6 +32,7 @@ function validQuery(
 }
 
 interface LoopbackOptions {
+  web?: WebCallback
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -58,7 +59,7 @@ export async function startLoopback<T>(
   const cancel = (error: AuthError) => {
     controller.abort()
     finish(error)
-    server.closeAllConnections()
+    server?.closeAllConnections()
   }
   const externalCancel = () => cancel(new AuthError('cancelled', '登录操作已取消。'))
   const finish = (error?: AuthError, value?: T) => {
@@ -66,13 +67,15 @@ export async function startLoopback<T>(
     settled = true
     if (timer) clearTimeout(timer)
     options.signal?.removeEventListener('abort', externalCancel)
-    server.close()
-    server.closeIdleConnections()
+    detach?.()
+    server?.close()
+    server?.closeIdleConnections()
     if (error) reject(error)
     else resolve(value!)
   }
   let redirectUri = 'http://127.0.0.1/auth/callback'
-  const server = createServer((request, response) => {
+  let detach: (() => void) | undefined
+  const handle = (request: IncomingMessage, response: ServerResponse) => {
     if (consumed || settled) {
       reply(response, 409, 'This sign-in attempt has finished.')
       return
@@ -112,17 +115,26 @@ export async function startLoopback<T>(
             : new AuthError('authorization_failed', '登录授权失败，请重试。'),
         )
       })
-  })
-  await new Promise<void>((yes, no) => {
-    server.once('error', () => no(new AuthError('listener_unavailable', '启动本机登录回调失败，请重试。')))
-    server.listen(0, '127.0.0.1', () => yes())
-  })
-  const address = server.address()
-  if (!address || typeof address === 'string') {
-    server.close()
-    throw new AuthError('listener_unavailable', '启动本机登录回调失败，请重试。')
   }
-  redirectUri = `http://127.0.0.1:${address.port}/auth/callback`
+  const server = options.web ? undefined : createServer(handle)
+  if (options.web) {
+    const { port } = options.web
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+      throw new AuthError('listener_unavailable', '本机端口无效。')
+    redirectUri = new URL('http://127.0.0.1:' + port + '/auth/callback').href
+    detach = options.web.attach(handle)
+  } else if (server) {
+    await new Promise<void>((yes, no) => {
+      server.once('error', () => no(new AuthError('listener_unavailable', '启动本机登录回调失败，请重试。')))
+      server.listen(0, '127.0.0.1', () => yes())
+    })
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      server.close()
+      throw new AuthError('listener_unavailable', '启动本机登录回调失败，请重试。')
+    }
+    redirectUri = `http://127.0.0.1:${address.port}/auth/callback`
+  }
   timer = setTimeout(
     () => cancel(new AuthError('timeout', '登录已超时，请重试。')),
     options.timeoutMs ?? 300_000,

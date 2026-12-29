@@ -61,8 +61,9 @@ export class SiwcAuth {
     }).toString()
     if (!options.registration) url.searchParams.set('agent_name_hint', appName)
     if (options.requestConsent) url.searchParams.set('prompt', 'consent')
-    if (options.registration?.idToken) url.searchParams.set('id_token_hint', options.registration.idToken)
-    if (options.registration?.displayEmail)
+    if (!options.web && options.registration?.idToken)
+      url.searchParams.set('id_token_hint', options.registration.idToken)
+    if (!options.web && options.registration?.displayEmail)
       url.searchParams.set('login_hint', options.registration.displayEmail)
     return {
       attemptId: randomUUID(),

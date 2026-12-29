@@ -4,7 +4,9 @@ import type { Status } from '../types.js'
 type Action = 'status' | 'signIn' | 'cancel' | 'signOut' | 'refreshModels' | 'refreshQuota'
 type Toggle = 'setQuota' | 'setIndependent'
 type Result = Promise<RemoteResult<Status>>
-export type Remote = Record<Action, () => Result> & Record<Toggle, (enabled: boolean) => Result>
+export type Remote = Record<Exclude<Action, 'signIn'>, () => Result> & {
+  signIn(port: number): Promise<RemoteResult<{ status: Status; authorizationUrl?: string }>>
+} & Record<Toggle, (enabled: boolean) => Result>
 interface Snapshot {
   status?: Status
   pending?: Action | Toggle
@@ -81,6 +83,42 @@ export class ChatGPTClient {
     }
   }
 
+  private async beginLogin(generation: number): Result {
+    const { protocol, hostname, port } = window.location
+    const local = protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(hostname)
+    const callbackPort = local ? Number(port || 80) : 0
+    // Create the tab synchronously within the click, before awaiting the RPC.
+    const popup = local ? window.open('about:blank', '_blank') : null
+    if (local && !popup) {
+      return { ok: true, value: { ...this.snapshot.status!, error: '请允许 DSH 打开弹窗后重试。' } }
+    }
+    let opened = false
+    try {
+      if (popup) popup.opener = null
+      const result = await this.remote.signIn(callbackPort)
+      if (!result.ok) return result
+      const { status, authorizationUrl } = result.value
+      if (popup && authorizationUrl && !this.disposed && this.generation === generation) {
+        const url = new URL(authorizationUrl)
+        const redirect = new URL('http://127.0.0.1:' + callbackPort + '/auth/callback').href
+        if (
+          url.origin !== 'https://auth.openai.com' ||
+          url.pathname !== '/api/accounts/authorize' ||
+          url.username ||
+          url.password ||
+          url.searchParams.has('id_token_hint') ||
+          url.searchParams.get('redirect_uri') !== redirect
+        )
+          throw new Error('Invalid OAuth URL')
+        popup.location.replace(url.href)
+        opened = true
+      }
+      return { ok: true, value: status }
+    } finally {
+      if (!opened) popup?.close()
+    }
+  }
+
   private publish(snapshot: Snapshot) {
     this.snapshot = snapshot
     this.schedule()
@@ -95,9 +133,11 @@ export class ChatGPTClient {
     this.publish({ status, pending: action })
     try {
       const result =
-        action === 'setQuota' || action === 'setIndependent'
-          ? await this.remote[action](enabled)
-          : await this.remote[action]()
+        action === 'signIn'
+          ? await this.beginLogin(generation)
+          : action === 'setQuota' || action === 'setIndependent'
+            ? await this.remote[action](enabled)
+            : await this.remote[action]()
       // A late sign-in poll must never replace a newer cancel or sign-out.
       if (this.disposed || generation !== this.generation) return
       if (result.ok) {

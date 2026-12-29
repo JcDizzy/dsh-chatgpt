@@ -84,13 +84,15 @@ export class Controller {
       '已记录登录身份。要使用订阅，请在授权页允许使用 ChatGPT 订阅。也可以在 DSH 中选择其他提供商。'
   }
 
-  signIn() {
-    return this.serial(async () => {
+  async signIn(web?: import('./auth/types.js').WebCallback) {
+    let authorizationUrl: string | undefined
+    const status = await this.serial(async () => {
       if (this.attempt || this.login) return
       delete this.view.error
       const { registration, needsConsent } = await this.store.snapshot()
       const hostId = await this.store.hostId()
       const attempt = await this.auth.beginSignIn({
+        web,
         hostId,
         registration,
         signal: this.lifetime.signal,
@@ -128,6 +130,10 @@ export class Controller {
             this.view.error = error instanceof AuthError ? error.message : '登录未完成，请重试。'
           }),
       )
+      if (web) {
+        authorizationUrl = attempt.authorizationUrl
+        return
+      }
       try {
         await this.browser(attempt.authorizationUrl)
       } catch {
@@ -135,6 +141,8 @@ export class Controller {
         this.view.error = '无法打开 DSH 主机的默认浏览器，请在本机桌面上登录。'
       }
     })
+    // Never persist this single-use URL in status, credentials, or browser storage.
+    return { status, authorizationUrl }
   }
 
   private stopAttempt() {

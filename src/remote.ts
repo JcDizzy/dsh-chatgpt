@@ -30,6 +30,10 @@ export const statusSchema: z.ZodType<Status> = z.strictObject({
     .optional(),
 })
 
+const signInSchema = z.strictObject({
+  status: statusSchema,
+  authorizationUrl: z.string().optional(),
+})
 const methods = [
   'status',
   'signIn',
@@ -46,23 +50,39 @@ const descriptors: InvocationDescriptor[] = methods.map((method) => ({
   namespace: 'chatgpt',
   method,
   invocation: { kind: 'direct' },
-  parameters: method.startsWith('set')
-    ? [
-        {
-          name: 'enabled',
-          wire: 'enabled',
-          source: 'json',
-          codec: { mode: 'strict', typeSymbol: 'boolean', create: () => z.boolean() },
-        },
-      ]
-    : [],
-  result: { mode: 'strict', typeSymbol: 'ChatGPTStatus', create: () => statusSchema },
+  parameters:
+    method === 'signIn'
+      ? [
+          {
+            name: 'port',
+            wire: 'port',
+            source: 'json',
+            codec: { mode: 'strict', typeSymbol: 'number', create: () => z.number().int().min(0).max(65535) },
+          },
+        ]
+      : method.startsWith('set')
+        ? [
+            {
+              name: 'enabled',
+              wire: 'enabled',
+              source: 'json',
+              codec: { mode: 'strict', typeSymbol: 'boolean', create: () => z.boolean() },
+            },
+          ]
+        : [],
+  result:
+    method === 'signIn'
+      ? { mode: 'strict', typeSymbol: 'ChatGPTSignIn', create: () => signInSchema }
+      : { mode: 'strict', typeSymbol: 'ChatGPTStatus', create: () => statusSchema },
 }))
 export const contribution: TypertRemoteContribution = { package: 'dsh-chatgpt', descriptors }
 export const host: TypertContribution = {
   package: contribution.package,
   face: 'host',
-  schemas: [{ name: 'ChatGPTStatus', create: () => statusSchema }],
+  schemas: [
+    { name: 'ChatGPTSignIn', create: () => signInSchema },
+    { name: 'ChatGPTStatus', create: () => statusSchema },
+  ],
   model: { services: [], events: [], objects: [] },
   invocations: descriptors,
 }
