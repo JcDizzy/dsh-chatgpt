@@ -362,6 +362,45 @@ export function SettingsCard({ client }: { client: ChatGPTClient }) {
   )
 }
 
+// DSH 0.4: the observed 40px center gap includes half the 28px button
+// and half the 44px signed-in account row, leaving 4px between them.
+// Collapse only our own box and align the button with the row's midpoint.
+const quotaLayout = `
+  .dsh-chatgpt-quota {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    pointer-events: none;
+  }
+  .dsh-chatgpt-quota[data-wide="true"] {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    min-width: 0;
+    height: 0;
+    margin-inline-start: auto;
+    justify-content: flex-end;
+    top: calc(4px + 44px / 2);
+  }
+  .dsh-chatgpt-quota button { pointer-events: auto; }
+  .dsh-chatgpt-quota-value { overflow: hidden; max-width: 5ch; margin-inline-start: 4px; }
+  .dsh-chatgpt-quota[data-wide="false"] .dsh-chatgpt-quota-value {
+    max-width: 0;
+    margin-inline-start: 0;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dsh-chatgpt-quota[data-wide="true"] .dsh-chatgpt-quota-value {
+      transition: opacity 110ms ease, max-width 150ms ease, margin-inline-start 150ms ease;
+    }
+    .dsh-chatgpt-quota[data-wide="true"] button { animation: dsh-chatgpt-expand 160ms ease-out; }
+    .dsh-chatgpt-quota[data-wide="false"] button { animation: dsh-chatgpt-collapse 160ms ease-out; }
+    @keyframes dsh-chatgpt-expand { from { translate: -12px -8px; opacity: 0; } }
+    @keyframes dsh-chatgpt-collapse { from { translate: 12px 8px; opacity: 0; } }
+  }
+`
+
 export function Indicator({ client, wide }: { client: ChatGPTClient; wide: boolean }) {
   const { status, pending } = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot)
   useEffect(() => client.watchView(), [client])
@@ -380,26 +419,29 @@ export function Indicator({ client, wide }: { client: ChatGPTClient; wide: boole
     zh ? '点击刷新' : 'Click to refresh',
   ].join(' · ')
   return (
-    <Tooltip label={label} side={wide ? 'top' : 'right'} portal>
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={label}
-        aria-busy={pending === 'refreshQuota'}
-        disabled={!!pending}
-        onClick={() => void client.run('refreshQuota')}
-        style={{ ...hint, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', paddingInline: 6, flexShrink: 0 }}
-      >
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth="1.75">
-          <circle cx="8" cy="8" r="6.5" opacity={remaining ? 0.22 : 0.65} />
-          {remaining === null ? (
-            <path d="M8 4.5v4M8 11.4v.1" strokeLinecap="round" />
-          ) : (
-            <circle cx="8" cy="8" r="6.5" pathLength="100" strokeDasharray={`${remaining} 100`} transform="rotate(-90 8 8)" />
-          )}
-        </svg>
-        {wide && remaining !== null && `${remaining}%`}
-      </Button>
-    </Tooltip>
+    <div className="dsh-chatgpt-quota" data-wide={wide}>
+      <style>{quotaLayout}</style>
+      <Tooltip label={label} side={wide ? 'top' : 'right'} portal>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={label}
+          aria-busy={pending === 'refreshQuota'}
+          disabled={!!pending}
+          onClick={() => void client.run('refreshQuota')}
+          style={{ ...hint, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', paddingInline: 6, flexShrink: 0, gap: 0 }}
+        >
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth="1.75">
+            <circle cx="8" cy="8" r="6.5" opacity={remaining ? 0.22 : 0.65} />
+            {remaining === null ? (
+              <path d="M8 4.5v4M8 11.4v.1" strokeLinecap="round" />
+            ) : (
+              <circle cx="8" cy="8" r="6.5" pathLength="100" strokeDasharray={`${remaining} 100`} transform="rotate(-90 8 8)" />
+            )}
+          </svg>
+          {remaining !== null && <span className="dsh-chatgpt-quota-value" aria-hidden="true">{remaining}%</span>}
+        </Button>
+      </Tooltip>
+    </div>
   )
 }
